@@ -1,14 +1,17 @@
 package com.cookiebuild.cookiedough.scheduler;
 
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.scheduler.BukkitRunnable;
 
 import com.cookiebuild.cookiedough.CookieDough;
+import com.cookiebuild.cookiedough.listener.PlayerWrapperListener;
 import com.cookiebuild.cookiedough.utils.LocaleManager;
 import com.cookiebuild.cookiedough.player.PlayerManager;
 import com.cookiebuild.cookiedough.player.PlayerState;
@@ -36,8 +39,8 @@ public class MessageScheduler {
     // Intervalle entre les messages (en ticks - 20 ticks = 1 seconde)
     private static final long MESSAGE_INTERVAL = 20 * 60 * 5; // 5 minutes
 
-    // Nombre minimum de joueurs pour envoyer des messages
-    private static final int MIN_PLAYERS_FOR_MESSAGES = 1;
+    // Keep the first two minutes clear even when a session begins just before a scheduled tick.
+    private static final long INTRO_MILLIS = 120_000L;
 
     public MessageScheduler(CookieDough plugin, LocaleManager localeManager) {
         this.plugin = plugin;
@@ -77,30 +80,33 @@ public class MessageScheduler {
         plugin.getLogger().info("MessageScheduler arrêté");
     }
 
-    /**
-     * Envoie un message planifié à tous les joueurs connectés
-     */
+    static boolean acceptsNotice(PlayerState state, Date login, long now, boolean ready,
+            boolean practicing, InventoryType view) {
+        return state == PlayerState.LOBBY && ready && login != null && now - login.getTime() >= INTRO_MILLIS
+                && !practicing && view == InventoryType.CRAFTING;
+    }
+
+    private boolean available(Player player, long now) {
+        var cookiePlayer = PlayerManager.getPlayer(player);
+        if (cookiePlayer == null || cookiePlayer.getState() != PlayerState.LOBBY) return false;
+        var id = player.getUniqueId();
+        return acceptsNotice(cookiePlayer.getState(), PlayerWrapperListener.getPlayerLoginTime(id), now,
+                PlayerWrapperListener.isPlayerDataReady(id) && !PlayerWrapperListener.isPersistentRecoveryPending(id),
+                plugin.getPracticeManager().isActive(player), player.getOpenInventory().getType());
+    }
+
+    /** Rotation and delivery counts follow actual recipients, including after a long match. */
     private void sendScheduledMessage() {
-        // Vérifier qu'il y a assez de joueurs connectés
-        if (Bukkit.getOnlinePlayers().size() < MIN_PLAYERS_FOR_MESSAGES) {
-            return;
-        }
-
-        // Obtenir la clé du message suivant
+        long now = System.currentTimeMillis();
+        var recipients = Bukkit.getOnlinePlayers().stream().filter(p -> available(p, now)).toList();
+        if (recipients.isEmpty()) return;
         String messageKey = getNextMessageKey();
-
-        // Envoyer le message à tous les joueurs connectés
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            var cookiePlayer = PlayerManager.getPlayer(player);
-            if (cookiePlayer == null || cookiePlayer.getState() != PlayerState.LOBBY) {
-                continue;
-            }
+        for (Player player : recipients) {
             String message = localeManager.getMessage(messageKey, player.locale());
             player.sendMessage("§6[Cookie Build] §f" + message);
         }
-
-        plugin.getLogger().info("Message planifié envoyé: " + messageKey + " à " +
-                Bukkit.getOnlinePlayers().size() + " joueurs");
+        plugin.getLogger().info("Message planifié envoyé: " + messageKey + " à " + recipients.size()
+                + (recipients.size() == 1 ? " joueur" : " joueurs"));
     }
 
     /**
