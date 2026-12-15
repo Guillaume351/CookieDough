@@ -333,8 +333,7 @@ public final class PlayerHubMenu implements Listener {
         if (isAutoReplayEnabled(player)) {
             FunnelTelemetry.record(player, FunnelTelemetry.Event.REMATCH_CLICKED,
                     "choice=auto game=" + safeGameName(gameName));
-            player.sendMessage(Component.text(message(player, "replay.auto.requeued", readable(player, gameName)),
-                    NamedTextColor.GREEN));
+            // The party or arena may refuse admission. Let that decision supply the only feedback.
             lobby.requestSelectedActivity(player, gameName);
             return;
         }

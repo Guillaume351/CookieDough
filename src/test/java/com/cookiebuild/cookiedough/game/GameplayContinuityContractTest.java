@@ -50,7 +50,9 @@ class GameplayContinuityContractTest {
         assertTrue(manager.contains("adoptWaitingQueueIntents(game)"));
         assertTrue(manager.contains("registerPostMatchQueueIntent"));
         assertTrue(lobby.contains("\"lobby.queue.intent_replaced\""));
-        assertTrue(source("lobby/PlayerHubMenu.java").contains("requestSelectedActivity(player, gameName)"));
+        String hubMenu = source("lobby/PlayerHubMenu.java");
+        assertTrue(hubMenu.contains("requestSelectedActivity(player, gameName)"));
+        assertFalse(hubMenu.contains("replay.auto.requeued"), "Auto-replay must wait for actual admission");
         assertTrue(game.indexOf("GameManager.activateReadyQueueIntents(this)")
                 < game.indexOf("if (canStartCountdown())"));
         assertTrue(lobby.contains("ActivityRegistry.canLeave(cookiePlayer, \"returned_lobby\")"));
