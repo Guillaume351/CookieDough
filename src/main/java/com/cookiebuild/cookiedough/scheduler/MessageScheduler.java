@@ -81,9 +81,9 @@ public class MessageScheduler {
     }
 
     static boolean acceptsNotice(PlayerState state, Date login, long now, boolean ready,
-            boolean practicing, InventoryType view) {
+            boolean practicing, boolean menuOpen) {
         return state == PlayerState.LOBBY && ready && login != null && now - login.getTime() >= INTRO_MILLIS
-                && !practicing && view == InventoryType.CRAFTING;
+                && !practicing && !menuOpen;
     }
 
     private boolean available(Player player, long now) {
@@ -92,7 +92,7 @@ public class MessageScheduler {
         var id = player.getUniqueId();
         return acceptsNotice(cookiePlayer.getState(), PlayerWrapperListener.getPlayerLoginTime(id), now,
                 PlayerWrapperListener.isPlayerDataReady(id) && !PlayerWrapperListener.isPersistentRecoveryPending(id),
-                plugin.getPracticeManager().isActive(player), player.getOpenInventory().getType());
+                plugin.getPracticeManager().isActive(player), player.getOpenInventory().getType() != InventoryType.CRAFTING);
     }
 
     /** Rotation and delivery counts follow actual recipients, including after a long match. */
