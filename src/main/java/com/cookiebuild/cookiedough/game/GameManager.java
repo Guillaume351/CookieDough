@@ -163,7 +163,7 @@ public class GameManager {
         UUID playerId = player.getPlayer().getUniqueId();
         cancelQueueIntent(playerId);
         queueIntentFailureNoticeAt.remove(playerId);
-        queueIntents.put(playerId, QueueIntent.solo(playerId, game, System.currentTimeMillis()));
+        recordIntent(QueueIntent.solo(playerId, game, System.currentTimeMillis()));
         ActivityRegistry.notifyQueueIntentRegistered(player);
         return true;
     }
@@ -207,7 +207,7 @@ public class GameManager {
         for (CookiePlayer member : distinct) {
             UUID playerId = member.getPlayer().getUniqueId();
             queueIntentFailureNoticeAt.remove(playerId);
-            queueIntents.put(playerId, new QueueIntent(playerId, game.getGameId(), game.getGameName(),
+            recordIntent(new QueueIntent(playerId, game.getGameId(), game.getGameName(),
                     createdAt, cohortId, distinct.size()));
             ActivityRegistry.notifyQueueIntentRegistered(member);
         }
@@ -236,17 +236,36 @@ public class GameManager {
         }
         cancelQueueIntent(playerId);
         queueIntentFailureNoticeAt.remove(playerId);
-        queueIntents.put(playerId, QueueIntent.solo(playerId, game, System.currentTimeMillis()));
+        recordIntent(QueueIntent.solo(playerId, game, System.currentTimeMillis()));
         return true;
     }
 
-    public static synchronized boolean cancelQueueIntent(UUID playerId) {
+    private static void recordIntent(QueueIntent intent) {
+        queueIntents.put(intent.playerId(), intent);
+        intentEvent(intent, FunnelTelemetry.Event.QUEUE_INTENT_JOINED, "");
+    }
+
+    private static void intentEvent(QueueIntent intent, FunnelTelemetry.Event event, String reason) {
+        if (com.cookiebuild.cookiedough.CookieDough.getInstance() == null) return;
+        FunnelTelemetry.record(intent.playerId(), event, "game=" + intent.gameName()
+                + " wait_seconds=" + Math.max(0, (System.currentTimeMillis() - intent.createdAtMillis()) / 1000)
+                + (reason.isEmpty() ? "" : " reason=" + reason));
+    }
+
+    public static boolean cancelQueueIntent(UUID playerId) {
+        return cancelQueueIntent(playerId, "cancelled");
+    }
+
+    public static synchronized boolean cancelQueueIntent(UUID playerId, String reason) {
         if (playerId == null) return false;
         QueueIntent intent = queueIntents.get(playerId);
         if (intent == null) return false;
         queueIntents.entrySet().removeIf(entry -> {
             boolean sameCohort = entry.getValue().cohortId().equals(intent.cohortId());
-            if (sameCohort) queueIntentFailureNoticeAt.remove(entry.getKey());
+            if (sameCohort) {
+                queueIntentFailureNoticeAt.remove(entry.getKey());
+                intentEvent(entry.getValue(), FunnelTelemetry.Event.QUEUE_INTENT_LEFT, reason);
+            }
             return sameCohort;
         });
         return true;
@@ -284,7 +303,9 @@ public class GameManager {
             if (members.stream().allMatch(java.util.Objects::nonNull)
                     && lobby.admitQueuedParty(members, game)) {
                 cohort.forEach(intent -> {
-                    queueIntents.remove(intent.playerId(), intent);
+                    if (queueIntents.remove(intent.playerId(), intent)) {
+                        intentEvent(intent, FunnelTelemetry.Event.QUEUE_INTENT_LEFT, "admitted");
+                    }
                     queueIntentFailureNoticeAt.remove(intent.playerId());
                 });
             } else {
@@ -331,6 +352,7 @@ public class GameManager {
     private static void cancelStalePartyCohort(List<QueueIntent> cohort) {
         for (QueueIntent intent : cohort) {
             if (!queueIntents.remove(intent.playerId(), intent)) continue;
+            intentEvent(intent, FunnelTelemetry.Event.QUEUE_INTENT_LEFT, "party_changed");
             queueIntentFailureNoticeAt.remove(intent.playerId());
             org.bukkit.entity.Player online = Bukkit.getPlayer(intent.playerId());
             if (online != null && online.isOnline()) {
@@ -508,6 +530,7 @@ public class GameManager {
         queueIntents.entrySet().removeIf(entry -> {
             QueueIntent intent = entry.getValue();
             if (nowMillis - intent.createdAtMillis() < QUEUE_INTENT_TTL.toMillis()) return false;
+            intentEvent(intent, FunnelTelemetry.Event.QUEUE_INTENT_LEFT, "expired");
             queueIntentFailureNoticeAt.remove(entry.getKey());
             org.bukkit.entity.Player online = Bukkit.getPlayer(entry.getKey());
             if (online != null && online.isOnline()) {
@@ -649,7 +672,7 @@ public class GameManager {
 
     /**
      * Distinct online players inside live arenas of one mode: every arena past
-     * its OPEN queue (starting, running, or on the end screen), including late
+     * its OPEN queue (starting or running), including late
      * joiners admitted into a running build. Queued players and spectators are
      * excluded, so lobby selectors can show "Lobby x/y" and "N playing" side by
      * side without counting anyone twice.
@@ -660,7 +683,7 @@ public class GameManager {
         }
         return countDistinctOnlinePlayers(games.stream()
                 .filter(game -> game.getGameName().equalsIgnoreCase(gameName))
-                .filter(game -> game.getState() != GameState.OPEN));
+                .filter(game -> game.getState() == GameState.STARTING || game.getState() == GameState.RUNNING));
     }
 
     private static String readable(String gameName, org.bukkit.entity.Player viewer) {

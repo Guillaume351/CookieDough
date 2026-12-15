@@ -127,6 +127,7 @@ public final class RetentionRewardService implements Listener {
 
     /** Plain-text 7-day calendar for /calendrier; safe to call from the hub. */
     public void showCalendar(Player player) {
+        plugin.showAdventReminder(player);
         UUID playerId = player.getUniqueId();
         submit(() -> {
             Optional<LoginCalendarPolicy.State> state = calendar.load(playerId);
@@ -200,6 +201,19 @@ public final class RetentionRewardService implements Listener {
         Player player = Bukkit.getPlayer(playerId);
         if (player == null) return;
         LobbyScoreboard.invalidatePlayerCache(playerId);
+        announceWhenIdle(player, outcome, cosmeticUnlocked, 30);
+    }
+
+    private void announceWhenIdle(Player player, PostgresLoginRewardRepository.Outcome outcome,
+            boolean cosmeticUnlocked, int retries) {
+        if (!player.isOnline()) return;
+        var current = com.cookiebuild.cookiedough.player.PlayerManager.getPlayer(player);
+        if (current == null || current.getState() != com.cookiebuild.cookiedough.player.PlayerState.LOBBY
+                || plugin.getPlayerHubMenu().isBusy(player)) {
+            if (retries > 0) Bukkit.getScheduler().runTaskLater(plugin,
+                    () -> announceWhenIdle(player, outcome, cosmeticUnlocked, retries - 1), 20L);
+            return;
+        }
         LoginCalendarPolicy.Claim claim = outcome.claim();
         Locale locale = player.locale();
         if (claim.welcomeBack()) {
@@ -221,10 +235,10 @@ public final class RetentionRewardService implements Listener {
                     cosmeticUnlocked ? "calendar.day7.unlocked" : "calendar.day7.bonus", outcome.calendarCoins(),
                     message(locale, "cosmetics.item." + CosmeticCatalog.STREAK_STAR_TRAIL + ".name")));
         } else {
-            player.sendMessage(ChatColor.GREEN + message(locale, "calendar.claimed", claim.cycleDay(),
-                    outcome.calendarCoins(), claim.streak()));
+            player.sendMessage(ChatColor.GREEN + message(locale, claim.streak() == 1 ? "calendar.first" : "calendar.claimed", claim.cycleDay(),
+                    outcome.calendarCoins(), claim.streak()) + ChatColor.YELLOW + " · "
+                    + tomorrowText(locale, LoginCalendarPolicy.tomorrowAfter(claim)));
         }
-        player.sendMessage(ChatColor.YELLOW + tomorrowText(locale, LoginCalendarPolicy.tomorrowAfter(claim)));
         if (!claim.welcomeBack()) player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.3f);
     }
 

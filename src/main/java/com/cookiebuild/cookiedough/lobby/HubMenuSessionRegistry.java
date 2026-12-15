@@ -30,6 +30,8 @@ public final class HubMenuSessionRegistry {
         if (playerId != null) sessions.remove(playerId);
     }
 
+    boolean active(UUID playerId) { return sessions.containsKey(playerId); }
+
     int size() { return sessions.size(); }
     private record Session(UUID nonce, String scope) { }
 }

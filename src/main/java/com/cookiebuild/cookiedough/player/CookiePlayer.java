@@ -30,6 +30,7 @@ public class CookiePlayer {
     }
 
     public void disconnect() {
+        GameManager.cancelQueueIntent(player.getUniqueId(), "disconnect");
         ActivityRegistry.leave(this, "disconnect");
         var currentGame = GameManager.getGameOfPlayer(this);
         if (currentGame != null) {

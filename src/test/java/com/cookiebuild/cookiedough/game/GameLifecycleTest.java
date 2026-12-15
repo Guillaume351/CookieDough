@@ -143,7 +143,7 @@ class GameLifecycleTest {
         GameManager.addGame(endScreen);
         GameManager.addGame(otherMode);
         try {
-            assertEquals(3, GameManager.getPlayingGamePlayerCount("BuildBattles"));
+            assertEquals(2, GameManager.getPlayingGamePlayerCount("BuildBattles"));
             assertEquals(4, GameManager.getOnlineGamePlayerCount("BuildBattles"));
             assertEquals(1, GameManager.getPlayingGamePlayerCount("skywars"));
             assertEquals(0, GameManager.getPlayingGamePlayerCount("Pitchout"));

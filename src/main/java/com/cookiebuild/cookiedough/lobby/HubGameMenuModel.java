@@ -24,12 +24,12 @@ public record HubGameMenuModel(String title, String content, List<Entry> entries
         List<GamePresentation> games = GamePresentation.games();
         java.util.Map<String, ModePopulationService.Snapshot> snapshots = new java.util.HashMap<>();
         games.forEach(game -> snapshots.put(game.gameName(), ModePopulationService.snapshot(game.gameName())));
-        entries.addAll(sortedForMenu(games, game -> snapshots.get(game.gameName()).players()).stream().map(game -> {
+        entries.addAll(games.stream().sorted(java.util.Comparator
+                .comparingInt((GamePresentation game) -> snapshots.get(game.gameName()).priority())
+                .thenComparingInt(game -> -snapshots.get(game.gameName()).queued())
+                .thenComparing(game -> !game.featured())).map(game -> {
             ModePopulationService.Snapshot snapshot = snapshots.get(game.gameName());
-            String detail = (game.featured() ? message("hub.games.featured", locale) + " · " : "")
-                    + game.description(locale) + " · "
-                    + availability(snapshot, locale) + " · "
-                    + message(snapshot.stateKey(), locale);
+            String detail = compactStatus(snapshot, locale);
             return new Entry("game:details:" + game.gameName(), game.icon(), game.bedrockTexture(),
                     game.displayName(locale), detail);
         }).toList());
@@ -46,8 +46,7 @@ public record HubGameMenuModel(String title, String content, List<Entry> entries
                 + "\n\n" + message("hub.game.detail.rules", locale) + "\n" + game.rules(locale)
                 + "\n\n" + message("hub.game.detail.status", locale) + "\n" + game.statusHint(locale);
         ModePopulationService.Snapshot snapshot = ModePopulationService.snapshot(game.gameName());
-        String availability = availability(snapshot, locale) + " · "
-                + message(snapshot.stateKey(), locale);
+        String availability = compactStatus(snapshot, locale);
         List<Entry> entries = new ArrayList<>();
         entries.add(new Entry(snapshot.available() ? "game:join:" + game.gameName() : "games",
                         snapshot.available() ? Material.LIME_DYE : Material.GRAY_DYE,
@@ -68,6 +67,16 @@ public record HubGameMenuModel(String title, String content, List<Entry> entries
                         message("hub.game.detail.close", locale),
                         message("hub.game.detail.close_lore", locale)));
         return new HubGameMenuModel(game.displayName(locale), content + "\n\n" + availability, entries);
+    }
+
+    static String compactStatus(ModePopulationService.Snapshot s, Locale locale) {
+        if (!s.available()) return message("hub.games.state.offline", locale);
+        if (s.persistent()) return message("hub.games.solo_ready", locale);
+        if (s.lateSeconds() > 0) return message("hub.games.late", locale, s.lateSeconds(), s.playing());
+        if (s.playing() > 0) return message("hub.games.split", locale, s.queued(), s.playing());
+        if (s.queued() == 0) return availability(s, locale);
+        return message(s.soloStart() ? "hub.games.wait_solo" : "hub.games.wait", locale,
+                s.queued(), s.minimumPlayers());
     }
 
     /** Featured mode first, then the busiest modes; the catalogue order breaks ties. */

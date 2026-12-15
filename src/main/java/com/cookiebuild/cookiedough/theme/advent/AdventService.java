@@ -14,9 +14,7 @@ import org.bukkit.Particle;
 import org.bukkit.SoundCategory;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -31,10 +29,9 @@ import com.cookiebuild.cookiedough.utils.LocaleManager;
  * The row in {@code seasonal_collectibles} (primary key player, calendar,
  * day) is the only truth, so two clicks, two servers or a restart can never
  * pay twice; the coin ledger key {@code theme:<id>:dNN} is idempotent too.
- * Players who have not opened today's gift get one reminder when they join.
+ * The calendar shows a reminder only when a player asks for it.
  */
 public final class AdventService implements Listener {
-    private static final long REMINDER_DELAY_TICKS = 20L * 6;
 
     private final JavaPlugin plugin;
     private final CollectibleRepository repository;
@@ -134,13 +131,11 @@ public final class AdventService implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onJoin(PlayerJoinEvent event) {
+    public void showReminder(Player player) {
         AdventCalendar current = calendar;
         if (current == null) return;
         Optional<Integer> today = current.dayAt(clock.instant());
         if (today.isEmpty()) return;
-        Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
         String id = AdventCalendar.collectibleId(today.get());
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
@@ -151,11 +146,11 @@ public final class AdventService implements Listener {
                 return; // no reminder without the database: the click will say so
             }
             if (opened) return;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            Bukkit.getScheduler().runTask(plugin, () -> {
                 if (calendar != current || !player.isOnline()) return;
                 if (lobbyWorld != null && !player.getWorld().getName().equalsIgnoreCase(lobbyWorld)) return;
                 player.sendMessage(PlatformText.message(player, messages + ".advent.reminder"));
-            }, REMINDER_DELAY_TICKS);
+            });
         });
     }
 

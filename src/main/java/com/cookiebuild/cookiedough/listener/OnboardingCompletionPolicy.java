@@ -14,6 +14,6 @@ public final class OnboardingCompletionPolicy {
 
     public static boolean completes(String action) {
         return action != null && (MENU_CHOICES.contains(action)
-                || action.startsWith("admission:") || action.startsWith("activity:"));
+                || action.startsWith("game:join:") || action.startsWith("admission:") || action.startsWith("activity:"));
     }
 }

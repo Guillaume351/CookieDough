@@ -24,8 +24,7 @@ public final class BedrockFormSupport {
         try {
             FloodgatePlayer target = FloodgateApi.getInstance().getPlayer(player.getUniqueId());
             if (target == null) return false;
-            target.sendForm(form);
-            return true;
+            return target.sendForm(form);
         } catch (RuntimeException | LinkageError ignored) {
             return false;
         }

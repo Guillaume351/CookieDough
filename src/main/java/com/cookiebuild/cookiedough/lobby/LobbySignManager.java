@@ -107,11 +107,17 @@ final class LobbySignManager {
             }
 
             // Generate new content
-            String newLine0 = ChatColor.BLUE + "Game";
-            String newLine1 = ChatColor.GOLD + game.getGameName();
+            String newLine0 = ChatColor.BLUE + "Cookie Build";
+            String newLine1 = ChatColor.GOLD + GamePresentation.readableName(game.getGameName(), LobbyManager.displayLocale());
 
             String stateColor;
-            String stateText = game.getState().toString();
+            String stateText = com.cookiebuild.cookiedough.utils.LocaleManager.getMessage(
+                    switch (game.getState()) {
+                        case OPEN -> "lobby.npc.state.open";
+                        case RUNNING, STARTING -> "hub.games.state.running";
+                        case FINISHED -> "hub.games.state.ending";
+                        default -> "hub.games.state.loading";
+                    }, LobbyManager.displayLocale());
             switch (game.getState()) {
                 case OPEN:
                     stateColor = ChatColor.GREEN.toString();
@@ -127,7 +133,7 @@ final class LobbySignManager {
             }
 
             String newLine2 = stateColor + stateText;
-            String newLine3 = ChatColor.YELLOW + "" + game.getPlayerCount() + "/" + game.getCapacity() + " players";
+            String newLine3 = ChatColor.YELLOW + "" + game.getPlayerCount() + "/" + game.getCapacity();
 
             // Check if content actually changed
             boolean contentChanged = !sign.getLine(0).equals(newLine0) ||

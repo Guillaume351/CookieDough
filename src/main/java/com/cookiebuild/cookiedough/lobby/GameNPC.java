@@ -224,7 +224,8 @@ public class GameNPC {
         int playing = LobbyModePlayerCounter.playingMinigame(gameName);
         if (game != null) {
             boolean queueOpen = game.isAdmissionsOpen();
-            int queuePlayerCount = game.getQueuePlayerCount();
+            int queuePlayerCount = game.getQueuePlayerCount()
+                    + (queueOpen ? GameManager.getAdmittableQueueIntentCount(game) : 0);
             showName(LobbyDisplayText.gameNpc(
                     displayName,
                     presentation.featured(),

@@ -24,6 +24,9 @@ public interface PersistentActivity {
     /** Lets a passive activity prepare its player for a later queue admission. */
     default void onQueueIntentRegistered(CookiePlayer player) { }
 
+    /** Fast, non-blocking hint for the lobby. Never do storage I/O here. */
+    default boolean hasSavedProgress(UUID playerId) { return owns(playerId); }
+
     boolean owns(UUID playerId);
 
     /** Identifies a saved persistent destination before player-data initialization completes. */

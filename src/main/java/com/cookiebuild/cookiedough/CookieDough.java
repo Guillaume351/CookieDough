@@ -118,6 +118,10 @@ public final class CookieDough extends JavaPlugin {
         return themeService;
     }
 
+    public void showAdventReminder(org.bukkit.entity.Player player) {
+        if (themeController != null) themeController.advent().showReminder(player);
+    }
+
     public LobbyManager getLobbyManager() {
         return lobbyManager;
     }

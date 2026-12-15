@@ -91,7 +91,9 @@ class GameplayContinuityContractTest {
         assertTrue(hubCommand.contains("if (LobbyManager.teleportPlayerToLobby(cookiePlayer))"));
         assertTrue(hubCommand.contains("? \"lobby.teleport_failed\" : \"lobby.queue.leave_failed\""));
         String replayCommand = source("commands/QuickPlayCommand.java");
-        assertTrue(replayCommand.contains("if (!LobbyManager.teleportPlayerToLobby(cookiePlayer)) return true;"));
+        assertTrue(replayCommand.contains("lobbyManager.cancelWaiting(player, null)"));
+        assertTrue(replayCommand.contains("cookiePlayer.getState() != PlayerState.LOBBY"));
+        assertFalse(replayCommand.contains("LobbyManager.teleportPlayerToLobby(cookiePlayer)"));
         assertTrue(manager.contains("lobby.canAdmitQueuedIntent(current, game)"));
         assertTrue(manager.contains("QueueAdmissionPlan plan = queueAdmissionPlan(game, lobby)"));
         assertTrue(manager.contains("cohort.size() > remaining || game.getPartyAdmissionProblem(cohort.size())"));

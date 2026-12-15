@@ -45,6 +45,10 @@ final class FunnelMenuModels {
                             GamePresentation.readableName(otherQueue.gameName(), locale)),
                     message("replay.menu.join_other_hint", locale, otherQueue.players())));
         }
+        if ("BuildBattles".equalsIgnoreCase(gameName)) {
+            entries.add(new HubGameMenuModel.Entry("my_gallery", Material.ITEM_FRAME, "modes/buildbattles",
+                    message("hub.gallery.mine", locale), message("hub.gallery.mine_hint", locale)));
+        }
         entries.add(new HubGameMenuModel.Entry("replay:quick", Material.NETHER_STAR, "actions/quick_play",
                 message("replay.menu.quick", locale), message("replay.menu.quick_hint", locale)));
         entries.add(new HubGameMenuModel.Entry("replay:auto", autoReplay ? Material.REPEATER : Material.COMPARATOR,

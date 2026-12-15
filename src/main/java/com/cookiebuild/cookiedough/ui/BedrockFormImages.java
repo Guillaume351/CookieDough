@@ -12,7 +12,7 @@ public final class BedrockFormImages {
     public static final String ROOT = "textures/ui/cookiebuild/";
     private static final Set<String> PACK_IMAGES = Set.of(
             "modes/microbattles", "modes/pitchout", "modes/skywars", "modes/buildbattles",
-            "modes/turfwars", "modes/bedwars", "modes/skyblock",
+            "modes/nomadwars", "modes/fatking", "modes/turfwars", "modes/bedwars", "modes/skyblock",
             "actions/join", "actions/back", "actions/close", "actions/shop", "actions/preview",
             "actions/purchase", "actions/upgrades", "actions/home", "actions/storage", "actions/palette",
             "actions/generator", "actions/progress", "actions/workers", "actions/coop", "actions/market",

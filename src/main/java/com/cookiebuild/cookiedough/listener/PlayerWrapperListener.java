@@ -373,9 +373,7 @@ public class PlayerWrapperListener implements Listener {
             if (experience.showUpdates()) {
                 showUnreadChangelog(player, handle);
             }
-            if (experience.showAppPromotion()) {
-                showMobileAppPromotion(player, handle);
-            } else if (experience.deferAppPromotion()) {
+            if (experience.showAppPromotion() || experience.deferAppPromotion()) {
                 deferredAppPromotion.add(handle.playerId());
             }
             if (!resumedPersistent && !awaitingPersistentRecovery && !resumedMatch && quickPlayQueued) {
@@ -451,7 +449,7 @@ public class PlayerWrapperListener implements Listener {
      */
     private void showLobbyHint(Player player) {
         boolean bedrock = com.cookiebuild.cookiedough.ui.BedrockFormSupport.isBedrock(player);
-        boolean quiet = Bukkit.getOnlinePlayers().size() <= 1;
+        boolean quiet = player.getWorld().getPlayers().size() <= 1;
         String featuredGame = com.cookiebuild.cookiedough.game.GameSelectionPolicy.FEATURED_GAME;
         String featured = com.cookiebuild.cookiedough.lobby.GamePresentation.readableName(
                 featuredGame, player.locale());
@@ -476,7 +474,7 @@ public class PlayerWrapperListener implements Listener {
                                     NamedTextColor.GRAY))
                     .append(Component.text(" " + LocaleManager.getMessage(featuredKey, player.locale(),
                                     featured), NamedTextColor.GREEN)
-                            .clickEvent(ClickEvent.runCommand("/quickplay")));
+                            .clickEvent(ClickEvent.runCommand("/quickplay " + featuredGame)));
         }
         player.sendMessage(hint);
     }
@@ -486,11 +484,7 @@ public class PlayerWrapperListener implements Listener {
         return featuredStartsSolo ? "lobby.solo.featured_solo" : "lobby.solo.featured";
     }
 
-    /**
-     * Shows the first-session app reminder at the first meaningful moment
-     * (first completed match or 30 s in a queue). The durable max-3 /
-     * 30-day cap is still enforced by {@link MobilePromotionService}.
-     */
+    /** Only claimed after the player explicitly opens the app section. */
     public static void offerDeferredAppPromotion(Player player, String trigger) {
         PlayerWrapperListener current = instance;
         if (current == null || player == null || !player.isOnline()

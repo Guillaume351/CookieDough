@@ -28,10 +28,10 @@ class LobbySignManagerTest {
         when(game.getState()).thenReturn(GameState.OPEN);
         when(game.getPlayerCount()).thenReturn(2);
         when(game.getCapacity()).thenReturn(8);
-        when(sign.getLine(0)).thenReturn(ChatColor.BLUE + "Game");
-        when(sign.getLine(1)).thenReturn(ChatColor.GOLD + "FatKing");
-        when(sign.getLine(2)).thenReturn(ChatColor.GREEN + "OPEN");
-        when(sign.getLine(3)).thenReturn(ChatColor.YELLOW + "2/8 players");
+        when(sign.getLine(0)).thenReturn(ChatColor.BLUE + "Cookie Build");
+        when(sign.getLine(1)).thenReturn(ChatColor.GOLD + "Fat King");
+        when(sign.getLine(2)).thenReturn(ChatColor.GREEN + "ouvert");
+        when(sign.getLine(3)).thenReturn(ChatColor.YELLOW + "2/8");
 
         assertFalse(manager.updateSignContentIfChanged(sign, game));
 

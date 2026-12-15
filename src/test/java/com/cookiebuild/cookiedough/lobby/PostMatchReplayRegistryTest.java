@@ -72,4 +72,15 @@ class PostMatchReplayRegistryTest {
             boolean activity) {
         return new PostMatchReplayRegistry.OfferContext(true, true, true, state, owned, intent, activity);
     }
+    @Test
+    void shortcutExpiresAfterOneMinuteOrAnEarlierAdmission() {
+        var registry = new PostMatchReplayRegistry();
+        var player = java.util.UUID.randomUUID();
+        registry.offerShortcut(player, "BuildBattles", 500L);
+        assertEquals("BuildBattles", registry.shortcut(player, 60_499L).orElseThrow());
+        assertTrue(registry.shortcut(player, 60_500L).isEmpty());
+        registry.offerShortcut(player, "Pitchout", 61_000L);
+        registry.dismissShortcut(player);
+        assertTrue(registry.shortcut(player, 61_001L).isEmpty());
+    }
 }

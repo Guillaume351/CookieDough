@@ -9,7 +9,6 @@ package com.cookiebuild.cookiedough.lobby;
 final class QueueWaitPolicy {
     static final long OPTIONS_AFTER_SECONDS = 20L;
     static final long SWITCH_AFTER_SECONDS = 45L;
-    static final long APP_PROMOTION_AFTER_SECONDS = 30L;
 
     enum Prompt {
         NONE,

@@ -34,6 +34,7 @@ public abstract class Game implements GameStatus {
     private final UUID gameId;
     private int time;
     private int startTimer;
+    private final QueueDeadline deadline = new QueueDeadline();
     private GameState state;
     private boolean isFilling;
     private boolean admissionsOpen;
@@ -91,7 +92,10 @@ public abstract class Game implements GameStatus {
         players.add(player);
         queueEnteredAt.put(player.getPlayer().getUniqueId(), System.currentTimeMillis());
         player.setState(PlayerState.QUEUED);
-        getPlayers().forEach(p -> p.getPlayer().sendMessage(ChatColor.GREEN + LocaleManager
+        if (players.size() == 1 && fixedSoloDeadlineSeconds() >= 0) {
+            deadline.offer(0, fixedSoloDeadlineSeconds());
+        }
+        getPlayers().stream().filter(p -> p != player).forEach(p -> p.getPlayer().sendMessage(ChatColor.GREEN + LocaleManager
                 .getMessage("player.joined.game", p.getPlayer().locale(), player.getPlayer().getName())));
         PlayerWrapperListener.hideLobbyScoreboard(player.getPlayer());
         FunnelTelemetry.record(player.getPlayer(), FunnelTelemetry.Event.QUEUE_JOINED,
@@ -194,7 +198,8 @@ public abstract class Game implements GameStatus {
                             || player.getState() == PlayerState.SPECTATING)) {
                 player.setState(PlayerState.LOBBY);
             }
-            if (startTimer > 0 && players.size() < effectiveMinimumPlayers()) {
+            if (players.isEmpty() || startTimer > 0 && !canStartCountdown()) {
+                deadline.reset();
                 startTimer = 0;
                 inQuickStart = false;
             }
@@ -255,42 +260,32 @@ public abstract class Game implements GameStatus {
             GameManager.activateReadyQueueIntents(this);
             int availablePlayers = GameManager.getAvailablePlayerCount();
             if (canStartCountdown()) {
-                boolean quickStartCondition = availablePlayers == 0 || players.size() == capacity;
-
-                if (quickStartCondition && !inQuickStart) {
-                    // Transitioning to quick start
-                    inQuickStart = true;
-                    startTimer = 0; // Reset timer to start quick start countdown
-                } else if (!quickStartCondition) {
-                    // Not in quick start (or transitioning out)
-                    inQuickStart = false;
-                }
-
-                startTimer++;
-                // Prepare the spare arena at the beginning of the countdown instead of
-                // immediately after players are teleported into a live match. World
-                // creation must remain on the server thread, but moving it out of the
-                // first live-game ticks prevents replacement-map preparation from
-                // freezing combat as the match begins.
-                if (startTimer == 1) {
-                    ensureReplacementGame();
-                }
+                int previous = getCountdownSeconds();
+                inQuickStart = inQuickStart || availablePlayers == 0 || players.size() == capacity;
                 int delay = inQuickStart ? QUICK_START_DELAY_SECONDS : START_DELAY_SECONDS;
-
+                // Keep the earliest announcement across lobby traffic, composition changes
+                // and the transition from solo waiting to a normal countdown.
+                int remaining = deadline.tick(delay, previous, getLongestQueueWaitSeconds());
+                if (startTimer == 0) ensureReplacementGame();
+                startTimer = delay - remaining;
                 if (startTimer >= delay) {
                     startGame();
                     startTimer = 0;
                     inQuickStart = false;
                 }
             } else {
-                startTimer = 0; // Reset whenever headcount or mode-specific composition is not ready.
+                if (startTimer > 0 || players.isEmpty()) deadline.reset();
+                startTimer = 0;
+                if (players.size() == 1 && supportsSoloStart()) getSoloStartEtaSeconds();
                 inQuickStart = false;
                 if (!players.isEmpty()) {
                     long now = System.currentTimeMillis();
                     for (CookiePlayer waiting : players) {
                         long queuedAt = queueEnteredAt.getOrDefault(waiting.getPlayer().getUniqueId(), now);
                         long waitingSeconds = Math.max(0L, (now - queuedAt) / 1000);
-                        waiting.getPlayer().sendActionBar(createWaitingActionBar(waiting, waitingSeconds));
+                        if (!ownsWaitingDisplay()) {
+                            waiting.getPlayer().sendActionBar(createWaitingActionBar(waiting, waitingSeconds));
+                        }
                         if (CookieDough.getInstance() != null && CookieDough.getInstance().getPlayerHubMenu() != null) {
                             CookieDough.getInstance().getPlayerHubMenu().updateQueueWait(
                                     waiting.getPlayer(), this, waitingSeconds);
@@ -311,6 +306,15 @@ public abstract class Game implements GameStatus {
      * shared countdown begins. Headcount remains the default for free-for-all
      * games.
      */
+    /** True when a mode supplies the waiting bar and phase-start announcement itself. */
+    protected boolean ownsWaitingDisplay() { return false; }
+
+    /** Seconds from admission, or -1 to use the standard two-stage solo policy. */
+    protected int fixedSoloDeadlineSeconds() { return -1; }
+
+    /** Time left for late entry into this match, or zero when unavailable. */
+    public int lateJoinRemainingSeconds() { return 0; }
+
     protected boolean canStartCountdown() {
         return players.size() >= effectiveMinimumPlayers();
     }
@@ -356,8 +360,12 @@ public abstract class Game implements GameStatus {
     public synchronized int getSoloStartEtaSeconds() {
         if (state != GameState.OPEN || startTimer > 0 || !supportsSoloStart() || players.size() != 1) return -1;
         boolean quickStart = GameManager.getAvailablePlayerCount() == 0 || players.size() >= capacity;
-        return QueueStartPolicy.secondsUntilSoloMatch(players.size(), getLongestQueueWaitSeconds(),
-                soloStartAfterSeconds(), quickStart ? QUICK_START_DELAY_SECONDS : START_DELAY_SECONDS);
+        long age = getLongestQueueWaitSeconds();
+        int limit = fixedSoloDeadlineSeconds();
+        int proposed = limit >= 0 ? (int) Math.max(0, limit - age)
+                : QueueStartPolicy.secondsUntilSoloMatch(players.size(), age,
+                        soloStartAfterSeconds(), quickStart ? QUICK_START_DELAY_SECONDS : START_DELAY_SECONDS);
+        return deadline.offer(age, proposed);
     }
 
     /** Creates the continuously refreshed status shown while a lobby cannot count down. */
@@ -382,18 +390,17 @@ public abstract class Game implements GameStatus {
         int delay = inQuickStart ? QUICK_START_DELAY_SECONDS : START_DELAY_SECONDS;
         int remainingTime = delay - startTimer;
 
-        for (CookiePlayer player : players) {
-            player.getPlayer().sendActionBar(net.kyori.adventure.text.Component.text(
-                    LocaleManager.getMessage("game.waiting.starting", player.getPlayer().locale(),
-                            Math.max(0, remainingTime), players.size(), capacity),
-                    net.kyori.adventure.text.format.NamedTextColor.GREEN));
+        if (!ownsWaitingDisplay()) {
+            for (CookiePlayer player : players) {
+                player.getPlayer().sendActionBar(net.kyori.adventure.text.Component.text(
+                        LocaleManager.getMessage("game.waiting.starting", player.getPlayer().locale(),
+                                Math.max(0, remainingTime), players.size(), capacity),
+                        net.kyori.adventure.text.format.NamedTextColor.GREEN));
+            }
         }
 
         if (remainingTime <= 5 && remainingTime > 0) {
             for (CookiePlayer player : players) {
-                player.getPlayer().sendMessage(ChatColor.YELLOW +
-                        LocaleManager.getMessage("game.countdown", player.getPlayer().locale(),
-                                String.valueOf(remainingTime)));
                 player.getPlayer().playSound(player.getPlayer().getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1);
             }
         }
@@ -426,8 +433,7 @@ public abstract class Game implements GameStatus {
             }
             player.setState(PlayerState.IN_GAME);
             teleportToGame(player);
-            // send localized message
-            player.getPlayer().sendMessage(
+            if (!ownsWaitingDisplay()) player.getPlayer().sendMessage(
                     ChatColor.GREEN + LocaleManager.getMessage("game.started", player.getPlayer().locale()));
             player.getPlayer().playSound(player.getPlayer().getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1, 1);
             FunnelTelemetry.record(player.getPlayer(), FunnelTelemetry.Event.MATCH_STARTED, "game=" + gameName);
@@ -523,6 +529,7 @@ public abstract class Game implements GameStatus {
         startTimer = 0;
         players.clear();
         queueEnteredAt.clear();
+        deadline.reset();
         inQuickStart = false;
         replacementRegistrationRequested = false;
         replacementRegistrationAttemptTick = Integer.MIN_VALUE;

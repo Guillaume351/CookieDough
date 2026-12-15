@@ -37,10 +37,7 @@ public final class QuickPlayCommand implements CommandExecutor {
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("cancel")) {
-            boolean cancelled = GameManager.cancelQueueIntent(player.getUniqueId());
-            player.sendMessage(org.bukkit.ChatColor.YELLOW + com.cookiebuild.cookiedough.utils.LocaleManager
-                    .getMessage(cancelled ? "lobby.queue.intent_cancelled" : "lobby.queue.intent_none",
-                            player.locale()));
+            lobbyManager.cancelWaiting(player, null);
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("autoreplay")) {
@@ -50,9 +47,11 @@ public final class QuickPlayCommand implements CommandExecutor {
         if (args.length > 0 && args[0].equalsIgnoreCase("replay")) {
             FunnelTelemetry.record(player, FunnelTelemetry.Event.REMATCH_CLICKED, "choice=command");
             CookiePlayer cookiePlayer = PlayerManager.getPlayer(player);
-            if (cookiePlayer != null && (cookiePlayer.getState() != PlayerState.LOBBY
-                    || GameManager.getGameOfPlayer(cookiePlayer) != null)) {
-                if (!LobbyManager.teleportPlayerToLobby(cookiePlayer)) return true;
+            if (cookiePlayer == null || cookiePlayer.getState() != PlayerState.LOBBY
+                    || GameManager.getGameOfPlayer(cookiePlayer) != null) {
+                player.sendMessage(com.cookiebuild.cookiedough.utils.LocaleManager
+                        .getMessage("replay.only_lobby", player.locale()));
+                return true;
             }
             // Re-queues the mode just played (this session), else falls back to Quick Play.
             CookieDough.getInstance().getPlayerHubMenu().replayLast(player);

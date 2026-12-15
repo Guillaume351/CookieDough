@@ -307,6 +307,7 @@ public class LobbyManager implements Listener {
             // A mode may admit a late joiner straight into a running match:
             // report the arena that actually owns the player.
             Game joined = admittedGame(player, game);
+            if ("BuildBattles".equalsIgnoreCase(joined.getGameName())) return;
             player.getPlayer().sendMessage(ChatColor.GREEN + LocaleManager.getMessage(
                     "lobby.join.quick_success", player.getPlayer().locale(),
                     GamePresentation.forGame(joined.getGameName()).displayName(player.getPlayer().locale()),
@@ -369,6 +370,27 @@ public class LobbyManager implements Listener {
             player.sendMessage(ChatColor.GREEN + LocaleManager.getMessage("lobby.queue.intent_registered",
                     player.locale(), GamePresentation.readableName(gameName, player.locale())));
         }
+    }
+
+    /** A stale button cannot remove a player from a running game or a different queue. */
+    public boolean cancelWaiting(Player player, String expectedMode) {
+        CookiePlayer current = PlayerManager.getPlayer(player);
+        Game game = current == null ? null : GameManager.getGameOfPlayer(current);
+        GameManager.QueueIntent intent = GameManager.getQueueIntent(player.getUniqueId());
+        boolean active = current != null && current.getState() == PlayerState.QUEUED
+                && game != null && game.getState() == GameState.OPEN;
+        String waitingFor = active ? game.getGameName() : intent == null ? null : intent.gameName();
+        if (waitingFor == null || expectedMode != null && !expectedMode.equalsIgnoreCase(waitingFor)) {
+            player.sendMessage(ChatColor.YELLOW + LocaleManager.getMessage("lobby.queue.intent_none", player.locale()));
+            return false;
+        }
+        if (active && !teleportPlayerToLobby(current)) {
+            player.sendMessage(ChatColor.RED + LocaleManager.getMessage("lobby.queue.leave_failed", player.locale()));
+            return false;
+        }
+        GameManager.cancelQueueIntent(player.getUniqueId(), "voluntary");
+        player.sendMessage(ChatColor.GREEN + LocaleManager.getMessage("lobby.queue.intent_cancelled", player.locale()));
+        return true;
     }
 
     public void requestQuickPlay(Player player) {
@@ -468,6 +490,7 @@ public class LobbyManager implements Listener {
         if (game.addPlayerToAvailableTeam(cookiePlayer)) {
             GameManager.cancelQueueIntent(player.getUniqueId());
             Game joined = admittedGame(cookiePlayer, game);
+            if ("BuildBattles".equalsIgnoreCase(joined.getGameName())) return;
             player.sendMessage(ChatColor.GREEN + LocaleManager.getMessage("lobby.game.joined", player.locale(),
                     GamePresentation.forGame(joined.getGameName()).displayName(player.locale()),
                     joined.getPlayerCount(), joined.getCapacity()));

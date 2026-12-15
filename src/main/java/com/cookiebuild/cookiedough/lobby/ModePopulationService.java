@@ -12,7 +12,26 @@ import com.cookiebuild.cookiedough.game.GameState;
 /** One source of truth for population and availability across matches and persistent activities. */
 public final class ModePopulationService {
     public record Snapshot(int players, GameState state, boolean available, boolean persistent,
-            int minimumPlayers, boolean soloStart) {
+            int minimumPlayers, boolean soloStart, int queued, int playing, int lateSeconds) {
+        public Snapshot(int players, GameState state, boolean available, boolean persistent,
+                int minimumPlayers, boolean soloStart) {
+            this(players, state, available, persistent, minimumPlayers, soloStart,
+                    persistent ? 0 : players, persistent ? players : 0, 0);
+        }
+
+        public boolean closeToStart() {
+            return available && !persistent && queued > 0 && queued + 1 >= minimumPlayers;
+        }
+
+        int priority() {
+            if (!available) return 5;
+            if (closeToStart()) return 0;
+            if (soloStart || lateSeconds > 0) return 1;
+            if (persistent) return 2;
+            if (queued > 0) return 3;
+            return 4;
+        }
+
         public Snapshot(int players, GameState state, boolean available, boolean persistent) {
             this(players, state, available, persistent, persistent ? 1 : 2);
         }
@@ -51,8 +70,13 @@ public final class ModePopulationService {
         boolean available = arenas.stream().anyMatch(ModePopulationService::canAdmitOne);
         int minimumPlayers = arenas.stream().mapToInt(Game::getMinimumPlayers).filter(value -> value > 0)
                 .min().orElse(2);
+        int queued = arenas.stream().filter(ModePopulationService::canAdmitOne)
+                .mapToInt(g -> g.getQueuePlayerCount() + GameManager.getAdmittableQueueIntentCount(g))
+                .max().orElse(0);
+        int playing = LobbyModePlayerCounter.playingMinigame(modeName);
+        int late = queued > 0 ? 0 : arenas.stream().mapToInt(Game::lateJoinRemainingSeconds).max().orElse(0);
         return new Snapshot(GameManager.getOnlineGamePlayerCount(modeName), state, available, false,
-                minimumPlayers, arenas.stream().anyMatch(Game::supportsSoloStart));
+                minimumPlayers, arenas.stream().anyMatch(Game::supportsSoloStart), queued, playing, late);
     }
 
     public static int totalActivePlayers() {

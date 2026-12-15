@@ -37,12 +37,9 @@ public record GamePresentation(
                     "game.description.bedwars", ReleaseStage.BETA),
             new GamePresentation("Skyblock", Material.GRASS_BLOCK, "modes/skyblock", EntityType.BEE,
                     "game.description.skyblock", ReleaseStage.BETA),
-            // No dedicated pack art exists yet for these two modes: use existing
-            // generic icons whose meaning fits (controller / crown-like stars)
-            // instead of misleading shop/preview placeholders.
-            new GamePresentation("NomadWars", Material.COMPASS, "actions/games", EntityType.CAMEL,
+            new GamePresentation("NomadWars", Material.COMPASS, "modes/nomadwars", EntityType.CAMEL,
                     "game.description.nomadwars", ReleaseStage.BETA),
-            new GamePresentation("FatKing", Material.GOLDEN_HELMET, "actions/progress", EntityType.PIGLIN,
+            new GamePresentation("FatKing", Material.GOLDEN_HELMET, "modes/fatking", EntityType.PIGLIN,
                     "game.description.fatking", ReleaseStage.BETA));
 
     public static List<GamePresentation> games() {

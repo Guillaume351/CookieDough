@@ -23,6 +23,7 @@ final class PostMatchReplayRegistry {
 
     private record Pending(String gameName, long completedAtMillis) { }
 
+    private final Map<UUID, Pending> shortcuts = new ConcurrentHashMap<>();
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final Map<UUID, String> lastCompleted = new ConcurrentHashMap<>();
 
@@ -51,6 +52,21 @@ final class PostMatchReplayRegistry {
         return Optional.empty();
     }
 
+    void offerShortcut(UUID playerId, String gameName, long nowMillis) {
+        shortcuts.put(playerId, new Pending(gameName, nowMillis));
+    }
+
+    Optional<String> shortcut(UUID playerId, long nowMillis) {
+        Pending item = shortcuts.get(playerId);
+        if (item == null) return Optional.empty();
+        long age = nowMillis - item.completedAtMillis();
+        if (age >= 0 && age < REPLAY_ITEM_TICKS * 50L) return Optional.of(item.gameName());
+        shortcuts.remove(playerId, item);
+        return Optional.empty();
+    }
+
+    void dismissShortcut(UUID playerId) { shortcuts.remove(playerId); }
+
     Optional<String> lastCompleted(UUID playerId) {
         return playerId == null ? Optional.empty() : Optional.ofNullable(lastCompleted.get(playerId));
     }
@@ -58,6 +74,7 @@ final class PostMatchReplayRegistry {
     void clear(UUID playerId) {
         if (playerId == null) return;
         pending.remove(playerId);
+        shortcuts.remove(playerId);
         lastCompleted.remove(playerId);
     }
 

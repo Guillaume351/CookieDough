@@ -125,7 +125,9 @@ public final class PlayerHubMenu implements Listener {
                     "surface=bedrock_form match_ready=" + matchReady);
             return true;
         }
-        player.openInventory(onboardingInventory(player));
+        Inventory welcome = onboardingInventory(player);
+        var view = player.openInventory(welcome);
+        if (view == null || view.getTopInventory().getHolder() != welcome.getHolder()) return false;
         FunnelTelemetry.record(player, FunnelTelemetry.Event.ONBOARDING_SHOWN,
                 "surface=java_inventory match_ready=" + matchReady);
         return true;
@@ -135,6 +137,7 @@ public final class PlayerHubMenu implements Listener {
     public void enterQueue(Player player, String gameName) {
         if (player == null || gameName == null || gameName.isBlank()) return;
         queuedGames.put(player.getUniqueId(), gameName);
+        replays.dismissShortcut(player.getUniqueId());
         bedrockSessions.invalidate(player.getUniqueId());
         queueHelpShown.remove(player.getUniqueId());
         queueWaits.put(player.getUniqueId(), new QueueWaitState());
@@ -147,6 +150,8 @@ public final class PlayerHubMenu implements Listener {
             CookiePlayer cookiePlayer = PlayerManager.getPlayer(player);
             if (player.isOnline() && cookiePlayer != null && cookiePlayer.getState() == PlayerState.QUEUED
                     && GameManager.getGameOfPlayer(cookiePlayer) != null) {
+                ensureQueueControl(player);
+                if ("BuildBattles".equalsIgnoreCase(gameName)) return;
                 String ruleKey = "game.rules." + gameName.toLowerCase(java.util.Locale.ROOT);
                 if (rulesShown.add(player.getUniqueId() + ":"
                         + gameName.toLowerCase(java.util.Locale.ROOT))) {
@@ -154,9 +159,6 @@ public final class PlayerHubMenu implements Listener {
                             player, "game.rules.header", readable(player, gameName)), NamedTextColor.GOLD)
                             .append(Component.text(" " + message(player, ruleKey), NamedTextColor.GRAY)));
                 }
-                player.sendMessage(Component.text(message(
-                        player, "queue.joined", readable(player, gameName)), NamedTextColor.GREEN));
-                ensureQueueControl(player);
             }
         });
     }
@@ -179,9 +181,7 @@ public final class PlayerHubMenu implements Listener {
      */
     public void updateQueueWait(Player player, Game game, long waitingSeconds) {
         if (player == null || game == null || !player.isOnline()) return;
-        if (waitingSeconds >= QueueWaitPolicy.APP_PROMOTION_AFTER_SECONDS) {
-            PlayerWrapperListener.offerDeferredAppPromotion(player, "queue_wait");
-        }
+        if (isBusy(player) || game.getSoloStartEtaSeconds() >= 0) return;
         QueueWaitState state = queueWaits.computeIfAbsent(player.getUniqueId(), ignored -> new QueueWaitState());
         boolean alone = game.getPlayerCount() == 1;
         Game other = QueueWaitPolicy.needsSwitchCandidate(waitingSeconds, alone, state.optionsShown,
@@ -215,7 +215,7 @@ public final class PlayerHubMenu implements Listener {
         state.optionsShown = true;
         // Let the queue's own rules/confirmation messages land first.
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (queuedInGame(player, gameName)) openPage(player, MenuPage.WAITING, gameName);
+            if (queuedInGame(player, gameName) && !isBusy(player)) openPage(player, MenuPage.WAITING, gameName);
         }, 10L);
     }
 
@@ -312,6 +312,11 @@ public final class PlayerHubMenu implements Listener {
                 PostMatchReplayRegistry.OFFER_DELAY_TICKS);
     }
 
+    public boolean isBusy(Player player) {
+        return bedrockSessions.active(player.getUniqueId())
+                || player.getOpenInventory().getType() != org.bukkit.event.inventory.InventoryType.CRAFTING;
+    }
+
     private void presentPostMatch(Player player, String gameName) {
         CookiePlayer cookiePlayer = player == null ? null : PlayerManager.getPlayer(player);
         if (cookiePlayer == null) return;
@@ -323,7 +328,8 @@ public final class PlayerHubMenu implements Listener {
                 GameManager.getQueueIntent(player.getUniqueId()) != null,
                 com.cookiebuild.cookiedough.activity.ActivityRegistry.owner(player.getUniqueId()) != null));
         if (!eligible) return;
-        PlayerWrapperListener.offerDeferredAppPromotion(player, "match_completed");
+        replays.offerShortcut(player.getUniqueId(), gameName, System.currentTimeMillis());
+        if (isBusy(player)) return;
         if (isAutoReplayEnabled(player)) {
             FunnelTelemetry.record(player, FunnelTelemetry.Event.REMATCH_CLICKED,
                     "choice=auto game=" + safeGameName(gameName));
@@ -371,7 +377,9 @@ public final class PlayerHubMenu implements Listener {
                 message(player, "replay.menu.same", readable(player, gameName)), "replay_item",
                 message(player, "replay.item.lore")));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (player.isOnline()) removeReplayItem(player);
+            if (player.isOnline() && replays.shortcut(player.getUniqueId(), System.currentTimeMillis()).isEmpty()) {
+                removeReplayItem(player);
+            }
         }, PostMatchReplayRegistry.REPLAY_ITEM_TICKS);
     }
 
@@ -385,6 +393,21 @@ public final class PlayerHubMenu implements Listener {
         MenuHolder holder = new MenuHolder(MenuPage.MAIN, 27,
                 Component.text(message(player, "hub.title"), NamedTextColor.GOLD));
         Inventory inventory = holder.inventory();
+        for (HubGameMenuModel.Entry entry : welcomeChoices(player)) {
+            if (entry.action().startsWith("game:join:")) {
+                int slot = entry.action().endsWith(":Skyblock") ? 6 : entry.action().endsWith(":BuildBattles") ? 2 : 4;
+                inventory.setItem(slot, item(entry.icon(), entry.label(), entry.action(), entry.detail()));
+            }
+        }
+        replays.shortcut(player.getUniqueId(), System.currentTimeMillis()).ifPresent(name ->
+                inventory.setItem(4, item(Material.LIME_DYE, message(player, "replay.menu.same", readable(player, name)),
+                        "game:join:" + name, message(player, "replay.menu.same_hint"))));
+        GameManager.QueueIntent reservation = GameManager.getQueueIntent(player.getUniqueId());
+        if (reservation != null) {
+            inventory.setItem(8, item(Material.RECOVERY_COMPASS, message(player, "queue.menu.leave"),
+                    "cancel:" + reservation.gameName(), message(player, "queue.menu.status",
+                            readable(player, reservation.gameName()))));
+        }
         inventory.setItem(10, item(Material.NETHER_STAR, message(player, "hub.quick.name"), "quick",
                 message(player, "hub.quick.lore")));
         inventory.setItem(12, item(Material.GRASS_BLOCK, message(player, "hub.games.name"), "games",
@@ -401,10 +424,12 @@ public final class PlayerHubMenu implements Listener {
                 message(player, "hub.app.lore")));
         inventory.setItem(25, item(Material.BOOK, message(player, "hub.help.name"), "help",
                 message(player, "hub.help.lore")));
-        inventory.setItem(4, item(Material.SUNFLOWER, message(player, "hub.calendar.name"), "calendar",
+        inventory.setItem(20, item(Material.SUNFLOWER, message(player, "hub.calendar.name"), "calendar",
                 message(player, "hub.calendar.lore")));
         inventory.setItem(22, item(Material.EMERALD, message(player, "hub.shop.name"), "shop",
                 message(player, "hub.shop.lore")));
+        inventory.setItem(24, item(Material.ITEM_FRAME, message(player, "hub.gallery.mine"), "my_gallery",
+                message(player, "hub.gallery.mine_hint")));
         inventory.setItem(GALLERY_SLOT, item(Material.PAINTING, message(player, "hub.gallery.name"), "gallery",
                 message(player, "hub.gallery.lore"), FunnelMenuModels.GALLERY_URL));
         return inventory;
@@ -414,16 +439,16 @@ public final class PlayerHubMenu implements Listener {
         MenuHolder holder = new MenuHolder(MenuPage.ONBOARDING, 27,
                 Component.text(message(player, "hub.onboarding.title"), NamedTextColor.GOLD));
         Inventory inventory = holder.inventory();
-        OnboardingPrimaryButton primary = onboardingPrimaryButton(onboardingMatchReady());
-        inventory.setItem(11, item(primary.material(), message(player, primary.nameKey(), featuredName(player)),
-                primary.action(), message(player, primary.loreKey())));
-        inventory.setItem(13, item(Material.GRASS_BLOCK, message(player, "hub.games.name"), "games",
-                message(player, "hub.onboarding.games_lore")));
-        inventory.setItem(15, item(Material.ENDER_EYE, message(player, "hub.onboarding.community_name"), "community",
-                message(player, "hub.onboarding.community_lore_discord"),
-                message(player, "hub.onboarding.community_lore_app")));
-        inventory.setItem(22, item(Material.COMPASS, message(player, "hub.onboarding.full_name"), "back",
-                message(player, "hub.onboarding.full_lore")));
+        for (HubGameMenuModel.Entry entry : welcomeChoices(player)) {
+            int slot = switch (entry.action()) {
+                case "game:join:BuildBattles" -> 11;
+                case "game:join:Skyblock" -> 13;
+                case "games" -> 15;
+                case "back" -> 22;
+                default -> 4;
+            };
+            inventory.setItem(slot, item(entry.icon(), entry.label(), entry.action(), entry.detail()));
+        }
         return inventory;
     }
 
@@ -456,6 +481,7 @@ public final class PlayerHubMenu implements Listener {
     }
 
     static List<Integer> centredSlots(int count) {
+        if (count == 8) return List.of(9, 10, 11, 12, 14, 15, 16, 17);
         return switch (Math.max(0, Math.min(count, 7))) {
             case 0 -> List.of();
             case 1 -> List.of(13);
@@ -587,7 +613,10 @@ public final class PlayerHubMenu implements Listener {
         ItemStack clicked = event.getCurrentItem();
         if (clicked == null || !clicked.hasItemMeta()) return;
         String action = clicked.getItemMeta().getPersistentDataContainer().get(actionKey, PersistentDataType.STRING);
-        if (action != null) dispatch(player, action, holder.page(), holder.context());
+        if (action != null && player.getOpenInventory().getTopInventory().getHolder() == holder
+                && bedrockResponseStillValid(player, holder.page(), holder.context())) {
+            dispatch(player, action, holder.page(), holder.context());
+        }
     }
 
     @EventHandler
@@ -612,7 +641,7 @@ public final class PlayerHubMenu implements Listener {
         event.setCancelled(true);
         if (hasAction(event.getItem(), "queue")) openQueue(event.getPlayer());
         else if (hasAction(event.getItem(), "replay_item")) {
-            String gameName = replays.lastCompleted(event.getPlayer().getUniqueId()).orElse(null);
+            String gameName = replays.shortcut(event.getPlayer().getUniqueId(), System.currentTimeMillis()).orElse(null);
             if (gameName == null) removeReplayItem(event.getPlayer());
             else dispatchReplay(event.getPlayer(), "same", gameName);
         }
@@ -620,9 +649,19 @@ public final class PlayerHubMenu implements Listener {
     }
 
     private void dispatch(Player player, String action, MenuPage source, String context) {
+        if (source == MenuPage.ONBOARDING || source == MenuPage.MAIN) {
+            CookiePlayer current = PlayerManager.getPlayer(player);
+            if (current == null || current.getState() == PlayerState.IN_GAME
+                    || current.getState() == PlayerState.QUEUED) return;
+        }
         if (source == MenuPage.ONBOARDING && OnboardingCompletionPolicy.completes(action)
                 && onboardingPlayers.remove(player.getUniqueId())) {
             PlayerWrapperListener.completeOnboarding(player, action);
+        }
+        if (action.startsWith("cancel:")) {
+            player.closeInventory();
+            lobby.cancelWaiting(player, action.substring("cancel:".length()));
+            return;
         }
         if (action.startsWith("game:details:")) {
             String gameName = action.substring("game:details:".length());
@@ -633,6 +672,11 @@ public final class PlayerHubMenu implements Listener {
             String gameName = action.substring("game:join:".length());
             if (GamePresentation.find(gameName).isEmpty()) return;
             player.closeInventory();
+            if (!ModePopulationService.snapshot(gameName).available()) {
+                player.sendMessage(message(player, "lobby.game.unavailable", readable(player, gameName)));
+                openGames(player);
+                return;
+            }
             lobby.requestSelectedActivity(player, gameName);
             return;
         }
@@ -680,9 +724,13 @@ public final class PlayerHubMenu implements Listener {
                         source == MenuPage.REPLAY ? "postmatch" : "hub");
             }
             case "events" -> run(player, "events");
-            case "app" -> run(player, "app status");
+            case "app" -> {
+                PlayerWrapperListener.offerDeferredAppPromotion(player, "app_menu");
+                run(player, "app status");
+            }
             case "community" -> showCommunityLinks(player);
             case "gallery" -> showGallery(player);
+            case "my_gallery" -> run(player, "buildbattles galerie list");
             case "onboarding" -> openOnboarding(player);
             case "help" -> {
                 player.closeInventory();
@@ -703,11 +751,11 @@ public final class PlayerHubMenu implements Listener {
         switch (action) {
             case "leave" -> {
                 player.closeInventory();
-                LobbyManager.teleportPlayerToLobby(cookiePlayer);
+                lobby.cancelWaiting(player, gameName);
             }
             case "switch" -> {
                 player.closeInventory();
-                LobbyManager.teleportPlayerToLobby(cookiePlayer);
+                if (!lobby.cancelWaiting(player, gameName)) return;
                 Bukkit.getScheduler().runTask(plugin, () -> openPage(player, MenuPage.GAMES));
             }
             case "practice" -> {
@@ -761,9 +809,7 @@ public final class PlayerHubMenu implements Listener {
         FunnelTelemetry.record(player, FunnelTelemetry.Event.REMATCH_CLICKED,
                 "choice=" + action + " game=" + safeGameName(gameName));
         player.closeInventory();
-        if (cookiePlayer.getState() != PlayerState.LOBBY || GameManager.getGameOfPlayer(cookiePlayer) != null) {
-            if (!LobbyManager.teleportPlayerToLobby(cookiePlayer)) return;
-        }
+        if (cookiePlayer.getState() != PlayerState.LOBBY || GameManager.getGameOfPlayer(cookiePlayer) != null) return;
         if ("auto".equals(action)) {
             toggleAutoReplay(player);
             Bukkit.getScheduler().runTask(plugin, () -> openReplay(player, gameName));
@@ -870,26 +916,29 @@ public final class PlayerHubMenu implements Listener {
                 case ONBOARDING -> {
                     builder.title("§l§6" + message(player, "hub.onboarding.title"))
                             .content(message(player, "hub.onboarding.content"));
-                    OnboardingPrimaryButton primary = onboardingPrimaryButton(onboardingMatchReady());
-                    String primaryLabel = BedrockButtonText.format(
-                            message(player, primary.nameKey(), featuredName(player)),
-                            message(player, primary.loreKey()));
-                    if (primary.texture() != null) {
-                        button(builder, actions, primaryLabel, primary.action(), primary.texture());
-                    } else {
-                        hubButton(builder, actions, primaryLabel, primary.action());
+                    for (HubGameMenuModel.Entry entry : welcomeChoices(player)) {
+                        button(builder, actions, BedrockButtonText.format(entry.label(), entry.detail()),
+                                entry.action(), entry.bedrockTexture());
                     }
-                    hubButton(builder, actions, BedrockButtonText.format(message(player, "hub.games.name"),
-                            message(player, "hub.onboarding.games_lore")), "games");
-                    hubButton(builder, actions, BedrockButtonText.format(
-                            message(player, "hub.onboarding.community_name"),
-                            message(player, "hub.onboarding.community_lore_app")), "community");
-                    hubButton(builder, actions,
-                            BedrockButtonText.format(message(player, "hub.onboarding.full_name")), "back");
                 }
                 case MAIN -> {
                     builder.title("§l§6" + message(player, "hub.title"))
                             .content(message(player, "hub.content"));
+                    GameManager.QueueIntent reservation = GameManager.getQueueIntent(player.getUniqueId());
+                    if (reservation != null) {
+                        button(builder, actions, BedrockButtonText.format(message(player, "queue.menu.leave"),
+                                message(player, "queue.menu.status", readable(player, reservation.gameName()))),
+                                "cancel:" + reservation.gameName(), "actions/close");
+                    }
+                    replays.shortcut(player.getUniqueId(), System.currentTimeMillis()).ifPresent(name ->
+                            button(builder, actions, BedrockButtonText.format(message(player, "replay.menu.same",
+                                    readable(player, name))), "game:join:" + name, "actions/join"));
+                    for (var entry : welcomeChoices(player)) {
+                        if (entry.action().startsWith("game:join:")) {
+                            button(builder, actions, BedrockButtonText.format(entry.label(), entry.detail()),
+                                    entry.action(), entry.bedrockTexture());
+                        }
+                    }
                     hubButton(builder, actions, BedrockButtonText.format(message(player, "hub.quick.name"),
                             message(player, "hub.quick.lore")), "quick");
                     hubButton(builder, actions, BedrockButtonText.format(message(player, "hub.games.name"),
@@ -902,6 +951,8 @@ public final class PlayerHubMenu implements Listener {
                             message(player, "hub.friends.lore")), "friends");
                     hubButton(builder, actions, BedrockButtonText.format(message(player, "hub.shop.name"),
                             message(player, "hub.shop.lore")), "shop");
+                    button(builder, actions, BedrockButtonText.format(message(player, "hub.gallery.mine"),
+                            message(player, "hub.gallery.mine_hint")), "my_gallery", "modes/buildbattles");
                     hubButton(builder, actions, BedrockButtonText.format(message(player, "hub.gallery.name"),
                             message(player, "hub.gallery.lore")), "gallery");
                     hubButton(builder, actions, BedrockButtonText.format(message(player, "hub.party.name"),
@@ -980,9 +1031,11 @@ public final class PlayerHubMenu implements Listener {
             });
             builder.closedOrInvalidResultHandler(() ->
                     bedrockSessions.invalidate(player.getUniqueId(), nonce, scope));
-            floodgate.sendForm(builder.build());
-            return true;
+            if (floodgate.sendForm(builder.build())) return true;
+            bedrockSessions.invalidate(player.getUniqueId(), nonce, scope);
+            return false;
         } catch (RuntimeException | LinkageError error) {
+            bedrockSessions.invalidate(player.getUniqueId());
             plugin.getLogger().warning("Could not open Bedrock lobby menu for " + player.getName() + ": "
                     + error.getMessage());
             return false;
@@ -1051,35 +1104,44 @@ public final class PlayerHubMenu implements Listener {
         return gameName == null ? "" : gameName.replaceAll("[^A-Za-z0-9_-]", "");
     }
 
-    static boolean onboardingMatchReady() {
-        return ModePopulationService.hasReadyMatchForOneMorePlayer();
+    /** Every labelled destination carries its exact action across Java and Bedrock. */
+    static HubGameMenuModel.Entry destination(GamePresentation game, String label, String detail) {
+        return new HubGameMenuModel.Entry("game:join:" + game.gameName(), game.persistent() ? Material.OAK_SAPLING : game.icon(), game.bedrockTexture(),
+                label, detail);
     }
 
-    /**
-     * The primary onboarding action is always Quick Play: it joins a ready
-     * match, else the featured Build Battle queue, which starts even for a
-     * lone player after a short wait. Skyblock (beta, solo) is never the
-     * default for a new player.
-     */
-    static OnboardingPrimaryButton onboardingPrimaryButton(boolean matchReady) {
-        return onboardingPrimaryButton(matchReady, com.cookiebuild.cookiedough.game.GameManager.startsSolo(
-                com.cookiebuild.cookiedough.game.GameSelectionPolicy.FEATURED_GAME));
-    }
-
-    static OnboardingPrimaryButton onboardingPrimaryButton(boolean matchReady, boolean featuredStartsSolo) {
-        return matchReady
-                ? new OnboardingPrimaryButton("quick", Material.NETHER_STAR,
-                        "hub.quick.name", "hub.quick.lore", null)
-                : new OnboardingPrimaryButton("quick", Material.CRAFTING_TABLE,
-                        "hub.onboarding.featured_name", featuredStartsSolo
-                                ? "hub.onboarding.featured_lore_solo" : "hub.onboarding.featured_lore",
-                        GamePresentation.forGame(com.cookiebuild.cookiedough.game.GameSelectionPolicy.FEATURED_GAME)
-                                .bedrockTexture());
-    }
-
-    private static String featuredName(Player player) {
-        return GamePresentation.readableName(com.cookiebuild.cookiedough.game.GameSelectionPolicy.FEATURED_GAME,
-                player.locale());
+    private List<HubGameMenuModel.Entry> welcomeChoices(Player player) {
+        var entries = new ArrayList<HubGameMenuModel.Entry>();
+        for (GamePresentation game : GamePresentation.games()) {
+            if (game.featured() || game.persistent()) continue;
+            var status = ModePopulationService.snapshot(game.gameName());
+            if (!status.closeToStart()) continue;
+            entries.add(destination(game, message(player, "hub.game.detail.join", game.readableName(player.locale())),
+                    HubGameMenuModel.compactStatus(status, player.locale())));
+            break;
+        }
+        GamePresentation featured = GamePresentation.forGame(
+                com.cookiebuild.cookiedough.game.GameSelectionPolicy.FEATURED_GAME);
+        var status = ModePopulationService.snapshot(featured.gameName());
+        if (status.available()) {
+            entries.add(destination(featured,
+                    message(player, "hub.onboarding.featured_name", featured.readableName(player.locale())),
+                    status.lateSeconds() > 0 || status.queued() > 0
+                            ? HubGameMenuModel.compactStatus(status, player.locale())
+                            : message(player, status.soloStart() ? "hub.onboarding.featured_lore_solo"
+                                    : "hub.onboarding.featured_lore")));
+        }
+        var island = com.cookiebuild.cookiedough.activity.ActivityRegistry.find("Skyblock");
+        if (island != null && island.isAvailable()) {
+            entries.add(destination(GamePresentation.forGame("Skyblock"),
+                    message(player, island.hasSavedProgress(player.getUniqueId())
+                            ? "hub.island.resume" : "hub.island.create"), message(player, "hub.island.hint")));
+        }
+        entries.add(new HubGameMenuModel.Entry("games", Material.GRASS_BLOCK, "actions/games",
+                message(player, "hub.games.name"), message(player, "hub.onboarding.games_lore")));
+        entries.add(new HubGameMenuModel.Entry("back", Material.COMPASS, "actions/back",
+                message(player, "hub.onboarding.full_name"), message(player, "hub.onboarding.full_lore")));
+        return List.copyOf(entries);
     }
 
     private static String readable(Player player, String gameName) {
@@ -1095,9 +1157,6 @@ public final class PlayerHubMenu implements Listener {
         return ModePopulationService.isPersistentActivityAvailable("Skyblock")
                 && !com.cookiebuild.cookiedough.game.GameManager.startsSolo(gameName);
     }
-
-    record OnboardingPrimaryButton(String action, Material material, String nameKey,
-            String loreKey, String texture) { }
 
     private static String progress(String label, int current, int target) {
         return (current >= target ? "✓ " : "• ") + label + ": " + current + "/" + target;

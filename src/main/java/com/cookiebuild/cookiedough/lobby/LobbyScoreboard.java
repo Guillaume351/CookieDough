@@ -43,7 +43,7 @@ public class LobbyScoreboard {
                     NamedTextColor.AQUA),
             new GameStatsSpec("Pitchout", MinigameProgressionService.PITCHOUT, "PITCH",
                     NamedTextColor.LIGHT_PURPLE),
-            new GameStatsSpec("SkyWars", MinigameProgressionService.SKYWARS, "SKY",
+            new GameStatsSpec("SkyWars", MinigameProgressionService.SKYWARS, "SkyWars",
                     NamedTextColor.GOLD),
             new GameStatsSpec("BuildBattles", MinigameProgressionService.BUILDBATTLES, "BUILD",
                     NamedTextColor.GREEN),
@@ -238,15 +238,25 @@ public class LobbyScoreboard {
         // keeping each game to one compact progression/result line.
         int line = 14;
 
-        if (stats.loaded && allPerformances.isEmpty()) {
+        if (!stats.loaded) {
+            setScore(Component.text(LocaleManager.getMessage("scoreboard.loading", player.locale()))
+                    .color(NamedTextColor.GRAY), line);
+            clearScoresBelow(line - 1);
+            if (player.getScoreboard() != this.scoreboard) player.setScoreboard(this.scoreboard);
+            return;
+        }
+        if (allPerformances.isEmpty()) {
             setScore(Component.text(LocaleManager.getMessage("beginner.scoreboard.title", player.locale()))
                     .color(NamedTextColor.YELLOW).decorate(TextDecoration.BOLD), line--);
             setScore(Component.text("1. " + LocaleManager.getMessage(
                     "beginner.scoreboard.menu", player.locale())).color(NamedTextColor.WHITE), line--);
             setScore(Component.text("2. " + LocaleManager.getMessage(
                     "beginner.scoreboard.queue", player.locale())).color(NamedTextColor.WHITE), line--);
-            setScore(Component.text("3. " + LocaleManager.getMessage(
-                    "beginner.scoreboard.practice", player.locale())).color(NamedTextColor.WHITE), line--);
+            var island = com.cookiebuild.cookiedough.activity.ActivityRegistry.find("Skyblock");
+            if (island != null && island.isAvailable() && island.hasSavedProgress(player.getUniqueId())) {
+                setScore(Component.text(LocaleManager.getMessage("hub.island.resume", player.locale()))
+                        .color(NamedTextColor.GREEN), line--);
+            }
             setScore(Component.text(" "), line--);
             line = themeLine(line);
             setScore(Component.text(websiteUrl).color(NamedTextColor.GRAY)
@@ -277,7 +287,15 @@ public class LobbyScoreboard {
                         formatPlayTime(totalPlayTime))).color(NamedTextColor.WHITE), line--);
         setScore(Component.text(" "), line--);
 
-        for (GameStatsSpec game : GAME_STATS) {
+        String latest = allPerformances.stream().filter(p -> p.getMatch().getStartTime() != null)
+                .max(java.util.Comparator.comparing(p -> p.getMatch().getStartTime()))
+                .map(p -> p.getMatch().getGameType()).orElse("");
+        if (!latest.isBlank() && GAME_STATS.stream().noneMatch(g -> g.gameType().equals(latest))) {
+            setScore(Component.text(LocaleManager.getMessage("scoreboard.latest", player.locale(),
+                    GamePresentation.readableName(latest, player.locale()))).color(NamedTextColor.GREEN), line--);
+        }
+        for (GameStatsSpec game : GAME_STATS.stream()
+                .sorted(java.util.Comparator.comparing(g -> !g.gameType().equals(latest))).toList()) {
             PlayerStatsService.ProgressionSnapshot progression = stats.progressionByGame.getOrDefault(
                     game.progressionKey(), PlayerStatsService.ProgressionSnapshot.empty());
             List<PlayerMatchPerformance> performances = performancesByGame.getOrDefault(game.gameType(), List.of());

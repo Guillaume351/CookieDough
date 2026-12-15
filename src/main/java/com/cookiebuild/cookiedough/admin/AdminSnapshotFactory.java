@@ -53,6 +53,13 @@ final class AdminSnapshotFactory {
             node.put("state", game.getState().name());
             node.put("admissions_open", game.isAdmissionsOpen());
             node.put("players", game.getPlayerCount());
+            node.put("queued_players", game.getQueuePlayerCount());
+            node.put("playing_players", switch (game.getState()) {
+                case RUNNING, STARTING -> (int) game.getPlayers().stream()
+                        .filter(member -> member.getPlayer().isOnline()).count();
+                default -> 0;
+            });
+            node.put("late_join_seconds", game.lateJoinRemainingSeconds());
             node.put("capacity", game.getCapacity());
             node.put("minimum_players", game.getMinimumPlayers());
             node.put("elapsed_seconds", game.getTime());

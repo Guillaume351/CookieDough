@@ -21,7 +21,9 @@ class BedrockFormImagesTest {
         assertTrue(BedrockFormImages.path("../escape", true).isEmpty());
         assertTrue(BedrockFormImages.path("kits/skywars/unknown", true).isEmpty());
         assertTrue(BedrockFormImages.path("bedwars/offers/unknown", true).isEmpty());
-        assertEquals(89, BedrockFormImages.knownImageIds().size());
+        assertTrue(BedrockFormImages.isKnown("modes/nomadwars"));
+        assertTrue(BedrockFormImages.isKnown("modes/fatking"));
+        assertEquals(91, BedrockFormImages.knownImageIds().size());
         assertTrue(BedrockFormImages.isKnown("actions/palette"));
         assertFalse(BedrockFormImages.isKnown("actions/select"));
         assertTrue(BedrockFormImages.enabled("true"));
