@@ -27,8 +27,7 @@ class LobbyConfigurationTest {
         ConfigurationSection selectors = config.getConfigurationSection("lobby.game-selectors");
         assertNotNull(selectors);
         assertEquals(GamePresentation.games().size(), selectors.getKeys(false).size());
-        assertTrue(selectors.getBoolean("fatking.enabled"));
-        assertTrue(selectors.getBoolean("nomadwars.enabled"));
+        assertEquals(Set.of("FatKing", "NomadWars"), new HashSet<>(GamePresentation.pausedGames(selectors)));
         assertEquals("FatKing", selectors.getString("fatking.game"));
         assertEquals("NomadWars", selectors.getString("nomadwars.game"));
 

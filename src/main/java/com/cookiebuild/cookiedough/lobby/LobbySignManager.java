@@ -47,7 +47,8 @@ final class LobbySignManager {
 
     private void refreshSigns() {
         ArrayList<Game> games = new ArrayList<>(GameManager.getGames().stream()
-                .map(Game::getGameName).distinct().map(GameManager::getGameByName).toList());
+                .map(Game::getGameName).distinct().filter(name -> !GamePresentation.isPaused(name))
+                .map(GameManager::getGameByName).toList());
 
         // Remove any invalid signs (destroyed blocks)
         int initialSignCount = gameSigns.size();

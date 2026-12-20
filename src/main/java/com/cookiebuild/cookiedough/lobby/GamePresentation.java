@@ -2,8 +2,11 @@ package com.cookiebuild.cookiedough.lobby;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 
 import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.EntityType;
 
 import com.cookiebuild.cookiedough.utils.LocaleManager;
@@ -42,8 +45,40 @@ public record GamePresentation(
             new GamePresentation("FatKing", Material.GOLDEN_HELMET, "modes/fatking", EntityType.PIGLIN,
                     "game.description.fatking", ReleaseStage.BETA));
 
+    /** Modes whose lobby selector is disabled; replaced as a whole at startup. */
+    private static volatile Set<String> pausedGames = Set.of();
+
+    /** Every known mode, paused or not: names and statistics must keep resolving. */
     public static List<GamePresentation> games() {
         return GAMES;
+    }
+
+    /** Modes offered to players in menus, i.e. every mode that is not paused. */
+    public static List<GamePresentation> listedGames() {
+        return GAMES.stream().filter(game -> !isPaused(game.gameName())).toList();
+    }
+
+    public static boolean isPaused(String gameName) {
+        return gameName != null && pausedGames.contains(gameName);
+    }
+
+    public static void setPausedGames(Set<String> gameNames) {
+        Set<String> paused = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        paused.addAll(gameNames);
+        pausedGames = java.util.Collections.unmodifiableSet(paused);
+    }
+
+    /** A mode is paused when its {@code lobby.game-selectors} entry has {@code enabled: false}. */
+    public static Set<String> pausedGames(ConfigurationSection selectors) {
+        Set<String> paused = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        if (selectors == null) return paused;
+        for (String key : selectors.getKeys(false)) {
+            ConfigurationSection selector = selectors.getConfigurationSection(key);
+            if (selector == null || selector.getBoolean("enabled", true)) continue;
+            String gameName = selector.getString("game");
+            paused.add(gameName == null || gameName.isBlank() ? key : gameName);
+        }
+        return paused;
     }
 
     public static GamePresentation forGame(String gameName) {

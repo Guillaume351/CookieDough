@@ -502,6 +502,7 @@ public class LobbyManager implements Listener {
 
     private void sendNoOpenGame(Player player, String gameName) {
         String available = String.join(", ", GameManager.getGames().stream().map(Game::getGameName).distinct()
+                .filter(name -> !GamePresentation.isPaused(name))
                 .map(name -> GamePresentation.readableName(name, player.locale()))
                 .sorted(String.CASE_INSENSITIVE_ORDER).toList());
         player.sendMessage(ChatColor.RED + LocaleManager.getMessage(

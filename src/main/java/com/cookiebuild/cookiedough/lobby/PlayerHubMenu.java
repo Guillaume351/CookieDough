@@ -1111,7 +1111,7 @@ public final class PlayerHubMenu implements Listener {
 
     private List<HubGameMenuModel.Entry> welcomeChoices(Player player) {
         var entries = new ArrayList<HubGameMenuModel.Entry>();
-        for (GamePresentation game : GamePresentation.games()) {
+        for (GamePresentation game : GamePresentation.listedGames()) {
             if (game.featured() || game.persistent()) continue;
             var status = ModePopulationService.snapshot(game.gameName());
             if (!status.closeToStart()) continue;

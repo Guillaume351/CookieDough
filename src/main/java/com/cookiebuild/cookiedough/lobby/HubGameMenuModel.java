@@ -21,7 +21,7 @@ public record HubGameMenuModel(String title, String content, List<Entry> entries
         List<Entry> entries = new ArrayList<>();
         entries.add(new Entry("quick", Material.NETHER_STAR, "actions/quick_play",
                 message("hub.quick.name", locale), message("hub.quick.lore", locale)));
-        List<GamePresentation> games = GamePresentation.games();
+        List<GamePresentation> games = GamePresentation.listedGames();
         java.util.Map<String, ModePopulationService.Snapshot> snapshots = new java.util.HashMap<>();
         games.forEach(game -> snapshots.put(game.gameName(), ModePopulationService.snapshot(game.gameName())));
         entries.addAll(games.stream().sorted(java.util.Comparator
