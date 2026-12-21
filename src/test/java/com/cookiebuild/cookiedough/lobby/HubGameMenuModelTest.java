@@ -58,6 +58,23 @@ class HubGameMenuModelTest {
     }
 
     @Test
+    void pausedModesLeaveTheMenuButKeepTheirNames() {
+        GamePresentation.setPausedGames(java.util.Set.of("fatking", "NomadWars"));
+        try {
+            List<String> actions = HubGameMenuModel.index(Locale.ENGLISH).entries().stream()
+                    .map(HubGameMenuModel.Entry::action).toList();
+            assertEquals(8, actions.size());
+            assertFalse(actions.contains("game:details:NomadWars"));
+            assertFalse(actions.contains("game:details:FatKing"));
+            assertTrue(actions.contains("game:details:BedWars"));
+            assertEquals("Fat King", GamePresentation.readableName("FatKing", Locale.ENGLISH));
+            assertTrue(GamePresentation.find("NomadWars").isPresent());
+        } finally {
+            GamePresentation.setPausedGames(java.util.Set.of());
+        }
+    }
+
+    @Test
     void runningArenaAddsTheSameImageBackedSpectateActionForJavaAndBedrock() {
         Game arena = new SpectatableGame();
         arena.setState(GameState.RUNNING);

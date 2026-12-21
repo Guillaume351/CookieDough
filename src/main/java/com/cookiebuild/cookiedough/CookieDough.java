@@ -345,6 +345,10 @@ public final class CookieDough extends JavaPlugin {
     }
 
     private void setupLobbyNPCs() {
+        java.util.Set<String> paused = com.cookiebuild.cookiedough.lobby.GamePresentation.pausedGames(
+                getConfig().getConfigurationSection("lobby.game-selectors"));
+        com.cookiebuild.cookiedough.lobby.GamePresentation.setPausedGames(paused);
+        getLogger().info("LOBBY_PAUSED_MODES " + (paused.isEmpty() ? "none" : String.join(",", paused)));
         World lobbyWorld = getServer().getWorld("lobby");
         if (lobbyWorld == null) {
             getLogger().severe("Lobby world not found! NPCs cannot be created.");

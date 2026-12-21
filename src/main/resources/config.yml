@@ -50,6 +50,8 @@ lobby:
     facing: "SOUTH"
     # Written once when the map is first created, then reused across restarts.
     map-id: -1
+  # enabled: false pauses a mode: no NPC and no entry in the game menu. Direct
+  # commands stay governed by the mode itself (preview: true in its config.yml).
   game-selectors:
     microbattles:
       enabled: true
@@ -124,7 +126,7 @@ lobby:
       pitch: 0.0
       statue-offset: [1.0, 0.0, 0.0]
     nomadwars:
-      enabled: true
+      enabled: false
       game: "NomadWars"
       world: "lobby"
       # Reviewed against the lobby terrain: keep the adult camel clear of vines
@@ -136,7 +138,7 @@ lobby:
       pitch: 0.0
       statue-offset: [-1.5, 0.0, 1.6]
     fatking:
-      enabled: true
+      enabled: false
       game: "FatKing"
       world: "lobby"
       # South-east deck, facing spawn, between the existing selectors.
