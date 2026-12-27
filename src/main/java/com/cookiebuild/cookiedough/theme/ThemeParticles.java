@@ -6,6 +6,8 @@ import java.util.Set;
 
 import org.bukkit.Particle;
 
+import com.cookiebuild.cookiedough.utils.SnowballParticle;
+
 /**
  * Particles a theme file may use. About 75 % of players are on Bedrock: only
  * particles that Geyser maps to a native Bedrock particle or level event are
@@ -14,7 +16,7 @@ import org.bukkit.Particle;
 public final class ThemeParticles {
     /** Java particles with a native Bedrock mapping in Geyser 2.12.1 (mappings/particles.json). */
     public static final Set<Particle> BEDROCK_SAFE = EnumSet.of(
-            Particle.SNOWFLAKE, Particle.ITEM_SNOWBALL, Particle.END_ROD, Particle.FIREWORK, Particle.DUST,
+            Particle.SNOWFLAKE, SnowballParticle.TYPE, Particle.END_ROD, Particle.FIREWORK, Particle.DUST,
             Particle.NOTE, Particle.HAPPY_VILLAGER, Particle.TOTEM_OF_UNDYING, Particle.GLOW,
             Particle.ELECTRIC_SPARK, Particle.HEART, Particle.WITCH, Particle.SOUL, Particle.SOUL_FIRE_FLAME,
             Particle.ITEM, Particle.CRIT, Particle.CHERRY_LEAVES);
