@@ -10,6 +10,8 @@ import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 
+import com.cookiebuild.cookiedough.utils.SnowballParticle;
+
 /**
  * Particle recipes of every visual cosmetic, kept free of Bukkit runtime state
  * so they can be reviewed and tested. Positions are relative to the player's
@@ -30,7 +32,7 @@ final class CosmeticParticles {
             Particle.END_ROD, Particle.FALLING_HONEY, Particle.CRIT, Particle.NOTE, Particle.HEART,
             Particle.FIREWORK, Particle.DUST, Particle.CHERRY_LEAVES, Particle.SOUL_FIRE_FLAME,
             Particle.HAPPY_VILLAGER, Particle.ITEM, Particle.TOTEM_OF_UNDYING, Particle.WITCH, Particle.SOUL,
-            Particle.SNOWFLAKE, Particle.ITEM_SNOWBALL);
+            Particle.SNOWFLAKE, SnowballParticle.TYPE);
 
     /**
      * One {@code spawnParticle} call.
@@ -49,6 +51,11 @@ final class CosmeticParticles {
         static Burst at(Particle particle, int count, double height, double spreadXZ, double spreadY,
                 double speed) {
             return new Burst(particle, count, 0, height, 0, spreadXZ, spreadY, speed, null);
+        }
+
+        static Burst snowball(int count, double height, double spreadXZ, double spreadY) {
+            Burst burst = at(SnowballParticle.TYPE, count, height, spreadXZ, spreadY, 0.0);
+            return burst.particle() == Particle.ITEM ? burst.with(Material.SNOWBALL) : burst;
         }
 
         Burst with(Object value) {
@@ -260,7 +267,7 @@ final class CosmeticParticles {
         List<Frame> frames = new ArrayList<>();
         frames.add(new Frame(0, List.of(
                 Burst.at(Particle.SNOWFLAKE, 16, 1.0, 0.9, 0.6, 0.02),
-                Burst.at(Particle.ITEM_SNOWBALL, 6, 0.4, 0.6, 0.2, 0.0)),
+                Burst.snowball(6, 0.4, 0.6, 0.2)),
                 "block.bell.use", 0.6f, 1.6f));
         List<Color> colours = List.of(CANDY_RED, HOLLY_GREEN, SNOW_WHITE);
         int points = 9;
@@ -279,7 +286,7 @@ final class CosmeticParticles {
         }
         frames.add(new Frame(3 + points * 2 + 2, List.of(
                 Burst.at(Particle.SNOWFLAKE, 20, 2.8, 1.0, 0.4, 0.03),
-                Burst.at(Particle.ITEM_SNOWBALL, 8, 2.6, 0.5, 0.3, 0.0),
+                Burst.snowball(8, 2.6, 0.5, 0.3),
                 Burst.at(Particle.DUST, 5, 2.6, 0.7, 0.3, 0.0).with(new Particle.DustOptions(CANDY_RED, 1.4f)),
                 Burst.at(Particle.DUST, 5, 2.6, 0.7, 0.3, 0.0).with(new Particle.DustOptions(HOLLY_GREEN, 1.4f))),
                 "block.note_block.chime", 0.8f, 1.5f));

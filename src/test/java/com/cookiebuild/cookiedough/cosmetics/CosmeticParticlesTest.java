@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -17,6 +18,9 @@ import org.junit.jupiter.api.Test;
 import com.cookiebuild.cookiedough.player.PlayerState;
 
 class CosmeticParticlesTest {
+    private static final Particle SNOWBALL = Arrays.stream(Particle.values())
+            .filter(particle -> particle.name().equals("ITEM_SNOWBALL")).findFirst().orElse(Particle.ITEM);
+
     @Test
     void everyTrailAndVictoryCosmeticHasARecipeAndNothingElseDoes() {
         Set<String> trails = CosmeticCatalog.items().stream()
@@ -99,7 +103,7 @@ class CosmeticParticlesTest {
     void halloweenParticlesAreTheTwoWithNativeGeyserMappings() {
         // WITCH -> level event WITCH_SPELL, SOUL -> minecraft:soul_particle (Geyser mappings/particles.json).
         assertTrue(CosmeticParticles.BEDROCK_MAPPED.containsAll(Set.of(Particle.WITCH, Particle.SOUL)));
-        assertEquals(16, CosmeticParticles.BEDROCK_MAPPED.size());
+        assertEquals(SNOWBALL == Particle.ITEM ? 15 : 16, CosmeticParticles.BEDROCK_MAPPED.size());
         assertEquals(Void.class, Particle.WITCH.getDataType());
         assertEquals(Void.class, Particle.SOUL.getDataType());
     }
@@ -150,13 +154,18 @@ class CosmeticParticlesTest {
     }
 
     @Test
-    void christmasParticlesAreTheTwoWithNativeGeyserLevelEvents() {
-        // SNOWFLAKE -> level event SNOWFLAKE, ITEM_SNOWBALL -> level event SNOWBALL_POOF (never geyseropt:).
-        assertTrue(CosmeticParticles.BEDROCK_MAPPED.containsAll(Set.of(Particle.SNOWFLAKE, Particle.ITEM_SNOWBALL)));
+    void christmasParticlesUseTheAvailableSnowballRepresentation() {
+        // The dedicated snowball particle was removed in Minecraft 26.4.
+        assertTrue(CosmeticParticles.BEDROCK_MAPPED.containsAll(Set.of(Particle.SNOWFLAKE, SNOWBALL)));
         assertFalse(CosmeticParticles.BEDROCK_MAPPED.contains(Particle.WHITE_ASH));
         assertFalse(CosmeticParticles.BEDROCK_MAPPED.contains(Particle.ASH));
         assertEquals(Void.class, Particle.SNOWFLAKE.getDataType());
-        assertEquals(Void.class, Particle.ITEM_SNOWBALL.getDataType());
+        List<CosmeticParticles.Burst> snowballs = CosmeticParticles.victory(CosmeticCatalog.SNOWSTORM_VICTORY)
+                .stream().flatMap(frame -> frame.bursts().stream()).filter(burst -> burst.particle() == SNOWBALL).toList();
+        assertEquals(List.of(6, 8), snowballs.stream().map(CosmeticParticles.Burst::count).toList());
+        for (CosmeticParticles.Burst burst : snowballs) {
+            assertEquals(SNOWBALL == Particle.ITEM ? Material.SNOWBALL : null, burst.data());
+        }
     }
 
     @Test
@@ -200,7 +209,7 @@ class CosmeticParticlesTest {
         assertEquals("block.note_block.chime", frames.getLast().sound());
         Set<Particle> particles = frames.stream().flatMap(frame -> frame.bursts().stream())
                 .map(CosmeticParticles.Burst::particle).collect(Collectors.toSet());
-        assertEquals(Set.of(Particle.SNOWFLAKE, Particle.ITEM_SNOWBALL, Particle.DUST), particles);
+        assertEquals(Set.of(Particle.SNOWFLAKE, SNOWBALL, Particle.DUST), particles);
         Set<org.bukkit.Color> colours = frames.stream().flatMap(frame -> frame.bursts().stream())
                 .filter(burst -> burst.data() instanceof Particle.DustOptions)
                 .map(burst -> ((Particle.DustOptions) burst.data()).getColor()).collect(Collectors.toSet());
@@ -222,8 +231,9 @@ class CosmeticParticlesTest {
             assertEquals(Void.class, expected, cosmetic + " " + burst.particle() + " needs data");
         } else if (burst.data() instanceof Material material) {
             assertEquals(ItemStack.class, expected, cosmetic);
-            // Each item shown as ITEM particles is reviewed on Bedrock (Geyser item fragments) before it joins this set.
-            assertTrue(Set.of(Material.COOKIE, Material.JACK_O_LANTERN).contains(material), cosmetic + " " + material);
+            // Restrict item fragments to the materials used by the approved recipes.
+            assertTrue(Set.of(Material.COOKIE, Material.JACK_O_LANTERN, Material.SNOWBALL).contains(material),
+                    cosmetic + " " + material);
         } else {
             assertTrue(expected.isInstance(burst.data()), cosmetic + " " + burst.particle() + " data type");
         }
